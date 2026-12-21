@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompt Stream Deck</title>
+<meta name="claude:search" content="Une page cadeau qui accompagne un Stream Deck Mini offert à Noël. Elle explique en trois étapes comment le transformer en tableau de bord des sessions Claude Code sous Windows, avec un prompt prêt à copier pour Claude. Fond sombre façon Stream Deck, accents orange Claude, photo de l'appareil et capture de la page de config.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf7f3,#141312);--ink:light-dark(#1c1a18,#f2eee9);--soft:light-dark(#625b54,#aaa39b);--card:light-dark(#fff,#1f1d1b);--line:light-dark(#e6ded6,#34302c);--claude:#d97757;--hero:#141312;--code:light-dark(#f3ede7,#2a2725)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16.5px/1.6 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(32px,5vw,72px);padding-inline:max(5vw,16px)}
+.in{max-width:1080px;margin:0 auto}
+img{max-width:100%;display:block}
+.hero{background:var(--hero);color:#f2eee9}
+.hero .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero svg{width:44px;height:44px;margin-bottom:18px}
+h1{font-size:clamp(38px,6vw,56px);line-height:1.05;margin:0 0 16px;font-weight:800;letter-spacing:-.015em}
+.hero p{margin:0;font-size:18px;color:#cfc8c0;max-width:34em}
+.hero img{border-radius:14px;box-shadow:0 20px 50px #0008}
+h2{font-size:clamp(26px,3.4vw,34px);line-height:1.1;margin:0 0 20px;font-weight:800}
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.steps li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.steps b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--claude);color:#fff;font-weight:800;margin-bottom:10px}
+.steps span{display:block;color:var(--soft);font-size:15px}
+.steps strong{display:block;font-size:17px;margin-bottom:2px}
+.prompt{background:var(--card);border:1.5px solid var(--claude);border-radius:14px;overflow:hidden}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px 12px 20px;border-bottom:1px solid var(--line)}
+.bar span{font-weight:600}
+button{font:600 16px Figtree,system-ui,sans-serif;min-height:44px;padding:0 20px;border-radius:10px;border:0;background:var(--claude);color:#fff;cursor:pointer}
+button:hover{filter:brightness(1.07)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#txt{margin:0;padding:20px;white-space:pre-wrap;font:15.5px/1.6 Figtree,system-ui,sans-serif;max-width:none}
+code{font:500 .9em "JetBrains Mono",ui-monospace,monospace;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.note{color:var(--soft);font-size:15px;margin:14px 0 0}
+.ui{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center}
+.ui img{border-radius:12px;border:1px solid var(--line)}
+.ui p{margin:0 0 12px;color:var(--soft)}
+a{color:var(--claude);font-weight:600}
+footer{color:var(--soft);font-size:14px;text-align:center;padding:28px 16px 40px}
+@media(max-width:760px){.hero .in,.ui{grid-template-columns:1fr}.steps{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<section class="band hero">
+  <div class="in">
+    <div>
+      <svg viewBox="0 0 40 40" aria-hidden="true"><g stroke="#d97757" stroke-width="3.4" stroke-linecap="round"><path d="M20 4v32M4 20h32M8.7 8.7l22.6 22.6M31.3 8.7 8.7 31.3"/></g></svg>
+      <h1>Joyeux Noël !</h1>
+      <p>Ton Stream Deck ne sait encore rien faire. Avec un seul prompt, ton Claude va le transformer en tableau de bord de tes sessions Claude Code, comme le mien.</p>
+    </div>
+    <img src="deck.jpg" alt="Stream Deck Mini à 6 touches : chaque touche affiche une session Claude Code, le projet en haut et le titre de la conversation au milieu">
+  </div>
+</section>
+
+<section class="band">
+  <div class="in">
+    <h2>Trois étapes</h2>
+    <ol class="steps">
+      <li><b>1</b><strong>Branche le Stream Deck</strong><span>Sur ton PC Windows, en USB.</span></li>
+      <li><b>2</b><strong>Copie le prompt</strong><span>Avec le bouton juste en dessous.</span></li>
+      <li><b>3</b><strong>Colle-le dans Claude Code</strong><span>Dans un dossier vide. Il te posera ses questions, puis il code.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="in">
+    <div class="prompt">
+      <div class="bar"><span>Le prompt</span><button id="copy" type="button">Copier</button></div>
+<div id="txt">Salut Claude ! Je viens de recevoir un Stream Deck Mini (6 touches). Je veux en faire le tableau de bord de mes sessions Claude Code. Chaque touche affiche une session : le nom du projet en haut, le titre de la conversation au milieu, et une couleur selon son état (vert : terminé, bleu : en cours, orange : attend ma réponse, gris : arrêtée). Quand j'appuie sur une touche, la fenêtre de cette session passe au premier plan.
+
+Mon frère a codé ça pour macOS : https://github.com/ogxd/streamdeck-claude-hid
+Lis le repo, surtout <code>actions/CLAUDE.md</code> et <code>actions/claude-session.mjs</code>, pour comprendre l'idée. Moi, je suis sur Windows, et je n'utilise pas forcément l'app Claude Desktop.
+
+Je veux aussi la petite page de config locale du repo (<code>ui/index.html</code>). On y crée des pages, on glisse des actions depuis une liste vers les touches et on règle chaque touche. Un double-clic sur une touche permet de la tester. Chaque action est un simple script dans un dossier, pour que je puisse facilement en ajouter.
+
+Avant de coder :
+1. Regarde mon setup : Windows, Node.js, et où je lance Claude Code (terminal, VS Code, app…). Pose-moi les questions qui manquent.
+2. Propose-moi l'approche la plus simple et la plus robuste sous Windows. Ça peut être un port du repo qui pilote le Stream Deck en HID sans l'app Elgato, ou un plugin officiel pour l'app Elgato. Donne les limites de chacune, puis attends mon accord.
+
+Ensuite, construis-le et fais-le démarrer avec Windows. On le teste ensemble sur le vrai Stream Deck. Pour l'état des sessions, utilise ce que Claude Code fournit (<code>claude agents --json</code>, les hooks) plutôt que les fichiers internes d'une app.
+
+Bonus si tout marche : une touche « nouvelle session » et une touche « quota d'usage ».</div>
+    </div>
+    <p class="note">Tu peux aussi enregistrer les deux images de cette page et les joindre au message : ça aide Claude à voir le résultat attendu.</p>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="in ui">
+    <img src="ui.jpg" alt="Page de config MiniDeck : onglets de pages, grille des 6 touches et liste d'actions à glisser sur les touches">
+    <div>
+      <h2>La page de config</h2>
+      <p>Elle tourne en local dans ton navigateur. Tu glisses une action sur une touche, tu règles ses paramètres, et un double-clic la teste.</p>
+      <p>Le code d'origine : <a href="https://github.com/ogxd/streamdeck-claude-hid">github.com/ogxd/streamdeck-claude-hid</a></p>
+    </div>
+  </div>
+</section>
+
+<footer>Bon code, et joyeux Noël.</footer>
+
+<script>
+{
+  const btn = document.getElementById('copy');
+  const txt = document.getElementById('txt');
+  btn.addEventListener('click', async () => {
+    const text = txt.textContent.trim();
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = 'Copié !';
+    } catch (e) {
+      const r = document.createRange();
+      r.selectNodeContents(txt);
+      const s = getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+      btn.textContent = 'Sélectionné, fais Copier';
+    }
+    setTimeout(() => { btn.textContent = 'Copier'; }, 2500);
+  });
+}
+</script>
+</body>
+</html>
