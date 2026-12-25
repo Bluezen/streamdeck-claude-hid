@@ -495,6 +495,7 @@ const server = http.createServer(async (req, res) => {
       const brightnessChanged = next.brightness !== config.brightness;
       config = next;
       saveConfig();
+      if (Number.isInteger(body.page) && body.page >= 0) page = body.page;
       if (page >= config.pages.length) page = config.pages.length - 1;
       if (brightnessChanged && connected) toDevice({ type: "brightness", percent: config.brightness });
       mountPage();

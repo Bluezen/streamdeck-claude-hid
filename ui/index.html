@@ -48,6 +48,8 @@
     padding: 6px 12px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px;
   }
   .tab.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .tab.before { box-shadow: -4px 0 0 -1px var(--accent); }
+  .tab.after { box-shadow: 4px 0 0 -1px var(--accent); }
   .btn:hover, .tab:hover { border-color: var(--muted); }
   .btn.danger { color: var(--danger); }
   .btn.small { padding: 4px 10px; font-size: 12px; }
@@ -154,7 +156,7 @@
   <section class="stage">
     <div class="tabs" id="tabs"></div>
     <div class="deck" id="deck"></div>
-    <div class="hint">Drag an action onto a key. Drag a key onto another to swap, or back to the list to clear it. Double-click a key to test it.</div>
+    <div class="hint">Drag an action onto a key. Drag a key onto another to swap, or back to the list to clear it. Drag a page tab to reorder pages. Double-click a key to test it.</div>
     <div class="inspector" id="inspector" hidden></div>
   </section>
   <aside class="palette">
@@ -194,6 +196,19 @@ function render() {
   renderInspector();
 }
 
+/** Moves a page so that it ends up at index `to`. The page on display stays on display. */
+function movePage(from, to) {
+  if (from === to) return;
+  const ps = pages();
+  const shown = ps[state.page];
+  ps.splice(to, 0, ...ps.splice(from, 1));
+  state.page = ps.indexOf(shown);
+  inspectorFor = null;
+  state.config.pages = ps;
+  api("PUT", "/api/config", { pages: ps, page: state.page });
+  renderTabs();
+}
+
 function renderTabs() {
   const tabs = $("tabs");
   tabs.innerHTML = "";
@@ -206,6 +221,25 @@ function renderTabs() {
       const name = prompt("Page name", p.name || "");
       if (name === null) return;
       const ps = pages(); ps[i].name = name; savePages(ps);
+    };
+    b.draggable = true;
+    b.title = "Drag to reorder, double-click to rename";
+    const isAfter = (e) => { const r = b.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; };
+    b.ondragstart = (e) => { e.dataTransfer.setData("text/x-page", String(i)); e.dataTransfer.effectAllowed = "move"; };
+    b.ondragover = (e) => {
+      if (!e.dataTransfer.types.includes("text/x-page")) return;
+      e.preventDefault();
+      b.classList.toggle("after", isAfter(e));
+      b.classList.toggle("before", !isAfter(e));
+    };
+    b.ondragleave = () => b.classList.remove("before", "after");
+    b.ondrop = (e) => {
+      b.classList.remove("before", "after");
+      const from = e.dataTransfer.getData("text/x-page");
+      if (from === "") return;
+      e.preventDefault();
+      const slot = i + (isAfter(e) ? 1 : 0);
+      movePage(Number(from), slot > Number(from) ? slot - 1 : slot);
     };
     tabs.append(b);
   });
