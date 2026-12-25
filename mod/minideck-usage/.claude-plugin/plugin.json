@@ -1,0 +1,1 @@
+{ "name": "minideck-usage", "version": "0.1.0", "description": "Writes the plan usage (5-hour and 7-day limits) to a local file for the Claude quota key." }
