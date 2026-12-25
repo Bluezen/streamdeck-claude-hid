@@ -5,6 +5,7 @@ Drives an Elgato Stream Deck Mini or Neo without the Stream Deck app. Every key 
 ## Parts
 
 - `native/mini-hid.swift`: opens the deck in exclusive mode, starts the host and relays key presses and images. It is the process launchd starts, so macOS permissions granted to it cover every script.
+- `native/claude-allow.swift`: presses "Allow once" in the Claude app, for the second press on a Claude session key.
 - `host/`: Node host. Runs scripts, draws keys, serves the config UI on http://127.0.0.1:7357.
 - `ui/index.html`: the config UI (pages, drag and drop, per-key parameters, test press).
 - `actions/`: the action scripts. `actions/CLAUDE.md` describes the script contract.

@@ -1,5 +1,5 @@
 // @name Claude session
-// @desc Shows a Claude Code thread (project, thread name, status as color: green idle, blue busy, orange needs input, grey stopped). Press to open it.
+// @desc Shows a Claude Code thread (project, thread name, status as color: green idle, blue busy, orange needs input, grey stopped). Press to open it. When it waits for a permission and is already in front, the key shows "OK ?" and a press allows it once.
 // @icon claude
 // @title Claude
 // @color #16181d
@@ -10,6 +10,7 @@
 // @param client=desktop Which sessions: desktop (Claude app only) or all
 // @param stopped:bool=true Show stopped threads (Claude app threads whose process ended, most recent first)
 // @param stop_on_hold:bool=true Long-press stops the thread and hides it from the deck until it is used again (the key then moves to the next one)
+// @param allow:bool=true Second press answers "Allow once" to a permission prompt (needs Accessibility for mini-hid)
 // @hold
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -21,6 +22,7 @@ const slot = Math.max(1, Number(process.env.MINIDECK_PARAM_SLOT) || 1);
 const project = (process.env.MINIDECK_PARAM_PROJECT ?? "").replace(/\/+$/, "");
 const client = process.env.MINIDECK_PARAM_CLIENT || "desktop";
 const showStopped = process.env.MINIDECK_PARAM_STOPPED !== "false";
+const allowOnPress = process.env.MINIDECK_PARAM_ALLOW !== "false";
 const CLAUDE_APP = "com.anthropic.claudefordesktop";
 
 function claudeBinary() {
@@ -37,6 +39,9 @@ const STATE_DIR = path.join(process.env.MINIDECK_HOME ?? path.join(os.homedir(),
 const SEEN_FILE = path.join(STATE_DIR, "claude-seen.json");
 // Threads hidden by a long-press: cliSessionId -> time. They come back once used again.
 const HIDDEN_FILE = path.join(STATE_DIR, "claude-hidden.json");
+// Thread for which this key currently shows "OK ?": only that one can be allowed by a press.
+const ARMED_FILE = path.join(process.env.MINIDECK_STATE_DIR ?? STATE_DIR, "armed.json");
+const ALLOW_HELPER = path.join(import.meta.dirname, "../build/claude-allow");
 
 // Several keys refresh at once: share one listing for a few seconds.
 function listing() {
@@ -117,6 +122,7 @@ function buildThreads() {
       cwd: r.cwd ?? a?.cwd,
       name: r.title || a?.name,
       status: a?.status ?? "stopped",
+      waitingFor: a?.waitingFor,
       pid: a?.pid,
       desktop: true,
       createdAt: r.createdAt ?? 0,
@@ -184,7 +190,10 @@ function markSeen(threads) {
     if (t.id && (open === undefined || t.lastFocusedAt > open.lastFocusedAt)) open = t;
   }
   const now = Date.now();
-  if (open && claudeInFront()) seen[open.cliSessionId] = now;
+  if (open && claudeInFront()) {
+    open.inFront = true;
+    seen[open.cliSessionId] = now;
+  }
   for (const t of threads) {
     if (!t.id) continue;
     const lastLook = Math.max(t.lastFocusedAt, seen[t.cliSessionId] ?? 0);
@@ -235,6 +244,14 @@ function pick() {
   return free[slot - 1];
 }
 
+const asksPermission = (t) => allowOnPress && t?.status === "waiting" && t.waitingFor === "permission prompt";
+const canAllow = (t) => asksPermission(t) && !!t.inFront && !!t.id;
+
+function freshThread(cliSessionId) {
+  rmSync(CACHE, { force: true });
+  return listing().find((t) => t.cliSessionId === cliSessionId);
+}
+
 const STATUS = {
   idle: { top: "idle", color: "#0f2e1b", accent: "#5fd38d" },
   busy: { top: "busy", color: "#10233f", accent: "#7fb0ff" },
@@ -252,6 +269,10 @@ try {
   }
 }
 
+const armed = readJson(ARMED_FILE).cliSessionId;
+if (event === "render" && canAllow(session)) writeJson(ARMED_FILE, { cliSessionId: session.cliSessionId });
+else rmSync(ARMED_FILE, { force: true });
+
 if (event === "render") {
   if (!session) {
     const label = project ? path.basename(project) : `slot ${slot}`;
@@ -265,6 +286,7 @@ if (event === "render") {
       ? { bgIcon: "claude", top: projectName, text: session.name, color: s.color, accent: s.accent }
       : { icon: "claude", top: s.top, title: projectName, color: s.color, accent: s.accent };
     if (s.fg) view.fg = s.fg;
+    if (canAllow(session)) view.footer = "OK ?";
     // Glowing outline: slow while thinking, fast while asking, steady pulse when a reply waits to be seen.
     if (session.status === "busy") view.glow = "slow";
     else if (session.status === "waiting") view.glow = "fast";
@@ -289,6 +311,10 @@ if (event === "render") {
   writeJson(HIDDEN_FILE, hidden);
   // Drop the shared listing so every key moves on at its next render.
   rmSync(CACHE, { force: true });
+} else if (event === "press" && armed && armed === session?.cliSessionId && canAllow(freshThread(armed))) {
+  // The app records a thread switch one second late, so the helper checks which thread is on screen.
+  execFileSync(ALLOW_HELPER, [session.id], { timeout: 6000, stdio: ["ignore", "ignore", "inherit"] });
+  rmSync(CACHE, { force: true });
 } else if (event === "press" || event === "hold") {
   if (session?.cliSessionId) {
     const seen = readSeen();
@@ -306,4 +332,10 @@ if (event === "render") {
   } else {
     execFileSync("/usr/bin/open", ["-b", CLAUDE_APP]);
   }
+}
+
+// The key redraws right after a press: wait for the thread to be in front so it can show "OK ?" at once.
+if (event === "press" && asksPermission(session) && armed !== session.cliSessionId) {
+  const deadline = Date.now() + 2000;
+  while (!canAllow(freshThread(session.cliSessionId)) && Date.now() < deadline) execFileSync("/bin/sleep", ["0.2"]);
 }

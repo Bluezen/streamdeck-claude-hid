@@ -1,6 +1,6 @@
 #!/bin/bash
 # MiniDeck setup.
-#   ./install.sh build      compile and sign mini-hid
+#   ./install.sh build      compile and sign mini-hid, compile claude-allow
 #   ./install.sh install    build, install npm deps, register and start the login agent
 #   ./install.sh restart    restart the agent
 #   ./install.sh uninstall  stop and remove the agent (config and actions stay)
@@ -28,7 +28,8 @@ build() {
   else
     codesign --force --sign - --identifier "$LABEL.mini-hid" "$BIN"
   fi
-  echo "built $BIN"
+  swiftc -O "$ROOT/native/claude-allow.swift" -o "$ROOT/build/claude-allow"
+  echo "built $BIN and claude-allow"
 }
 
 install_agent() {
