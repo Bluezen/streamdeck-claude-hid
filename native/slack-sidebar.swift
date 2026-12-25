@@ -96,6 +96,7 @@ func conversation(_ row: AXUIElement) -> Conversation? {
     let title: String = attribute(row, kAXTitleAttribute) ?? ""
     var unread = false
     var mentions = 0
+    var shown: [String] = []
     var stack = children(row)
     while let element = stack.popLast() {
         let names = classes(element)
@@ -105,11 +106,14 @@ func conversation(_ row: AXUIElement) -> Conversation? {
                 .flatMap { attribute($0, kAXValueAttribute) as String? }
             mentions = max(mentions, Int(count?.filter(\.isNumber) ?? "") ?? 1)
         }
+        if role(element) == kAXStaticTextRole, let text: String = attribute(element, kAXValueAttribute) {
+            shown.append(text.trimmingCharacters(in: .whitespaces))
+        }
         stack += children(element)
     }
-    // A private channel's title ends with "(private, is a member, 6 members)".
-    let details = try! Regex(#" \([^()]*, [^()]*\)$"#)
-    let name = (id.hasPrefix("D") ? title : title.replacing(details, with: "")).trimmingCharacters(in: .whitespaces)
+    // The title goes on with details: "(private, is a member)", "(away), status: ...".
+    let name = shown.filter { !$0.isEmpty && title.hasPrefix($0) }.max { $0.count < $1.count }
+        ?? title.components(separatedBy: " (")[0].trimmingCharacters(in: .whitespaces)
     return Conversation(id: id, name: name, unread: unread || mentions > 0, mentions: mentions)
 }
 
