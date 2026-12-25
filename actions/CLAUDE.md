@@ -1,6 +1,6 @@
 # MiniDeck actions
 
-Every file in this folder is an action that can be dragged onto a Stream Deck Mini key in the MiniDeck UI (http://127.0.0.1:7357). The host picks up new and changed files automatically: no restart needed.
+Every file in this folder is an action that can be dragged onto a Stream Deck key in the MiniDeck UI (http://127.0.0.1:7357). The host picks up new and changed files automatically: no restart needed.
 
 ## Writing an action
 
@@ -33,7 +33,7 @@ The script is run as `<script> <event>` with event `press`, `hold`, `down`, `up`
 
 Environment:
 
-- `MINIDECK_EVENT`, `MINIDECK_KEY` (0-5, left to right, top to bottom), `MINIDECK_PAGE` (1-based)
+- `MINIDECK_EVENT`, `MINIDECK_KEY` (0-5 on the Mini, 0-7 on the Neo, left to right, top to bottom), `MINIDECK_PAGE` (1-based)
 - `MINIDECK_PARAM_<ID>` for each `@param` (default applied when empty)
 - `MINIDECK_STATE_DIR`: a private folder per page and key, for state between runs (toggles, counters)
 - `PATH` includes Homebrew and `~/.local/bin`
@@ -61,7 +61,7 @@ For `render` (and also `press`/`hold`, to update the key at once):
 
 Each render output replaces the previous one (it is not merged). A non-zero exit on `press`/`hold` flashes a red border on the key; stderr goes to the host log (`~/Library/Logs/minideck.log`).
 
-A key is 80x80 pixels: keep text short (about 8 characters for `title`).
+A key is drawn on an 80x80 canvas (scaled to 96x96 on the Neo): keep text short (about 8 characters for `title`).
 
 ### Permissions
 

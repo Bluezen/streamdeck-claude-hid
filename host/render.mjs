@@ -1,4 +1,4 @@
-// Turns what a script reports into an 80x80 key image.
+// Turns what a script reports into a key image, drawn on an 80x80 canvas and scaled to the deck.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Resvg } from "@resvg/resvg-js";
@@ -197,30 +197,46 @@ const BMP_HEADER = Buffer.from([
 ]);
 
 // Rendering loads system fonts and is slow; animations repeat the same frames, so keep recent ones.
-const bmpCache = new Map();
-const BMP_CACHE_SIZE = 256;
+const imageCache = new Map();
+const IMAGE_CACHE_SIZE = 256;
 
-/** SVG to the Mini's key format: 80x80 BGR BMP, rotated 90 degrees and flipped. */
-export function svgToMiniBmp(svg) {
-  const hit = bmpCache.get(svg);
-  if (hit) {
-    bmpCache.delete(svg);
-    bmpCache.set(svg, hit);
-    return hit;
-  }
-  const out = renderBmp(svg);
-  bmpCache.set(svg, out);
-  if (bmpCache.size > BMP_CACHE_SIZE) bmpCache.delete(bmpCache.keys().next().value);
+function cached(key, render) {
+  const out = imageCache.get(key) ?? render();
+  imageCache.delete(key);
+  imageCache.set(key, out);
+  if (imageCache.size > IMAGE_CACHE_SIZE) imageCache.delete(imageCache.keys().next().value);
   return out;
 }
 
-function renderBmp(svg) {
-  const rendered = new Resvg(svg, {
-    fitTo: { mode: "width", value: KEY_SIZE },
+function rasterize(svg, width) {
+  return new Resvg(svg, {
+    fitTo: { mode: "width", value: width },
     font: { loadSystemFonts: true, defaultFontFamily: "Helvetica" },
     background: "#000000",
   }).render();
-  const { pixels: rgba, width: w, height: h } = rendered;
+}
+
+export function svgToPng(svg, width) {
+  return cached(`png${width}:${svg}`, () => rasterize(svg, width).asPng());
+}
+
+/** The Neo's 248x58 info screen. */
+export function renderScreenSvg({ title, page, pages, time, date }) {
+  let position = "";
+  if (pages > 12) position = `<text x="10" y="47" font-size="12" fill="#8b91a0">${page + 1} / ${pages}</text>`;
+  else if (pages > 1) {
+    for (let i = 0; i < pages; i++) position += `<circle cx="${13 + i * 11}" cy="43" r="3" fill="#f2f4f7" fill-opacity="${i === page ? 1 : 0.3}"/>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="248" height="58" viewBox="0 0 248 58" font-family="Helvetica Neue, Helvetica, Arial, sans-serif"><rect width="248" height="58" fill="#000"/><text x="10" y="${pages < 2 ? 35 : 27}" font-size="18" font-weight="700" fill="#f2f4f7">${escapeXml(fit(title, 13))}</text>${position}<text x="238" y="30" text-anchor="end" font-size="24" font-weight="700" fill="#f2f4f7">${escapeXml(time)}</text><text x="238" y="48" text-anchor="end" font-size="12" fill="#8b91a0">${escapeXml(date)}</text></svg>`;
+}
+
+/** SVG to the Mini's key format: 80x80 BGR BMP, rotated 90 degrees and flipped. */
+export function svgToMiniBmp(svg) {
+  return cached(`bmp:${svg}`, () => renderBmp(svg));
+}
+
+function renderBmp(svg) {
+  const { pixels: rgba, width: w, height: h } = rasterize(svg, KEY_SIZE);
   const out = Buffer.alloc(BMP_HEADER.length + KEY_SIZE * KEY_SIZE * 3);
   BMP_HEADER.copy(out, 0);
   let p = BMP_HEADER.length;

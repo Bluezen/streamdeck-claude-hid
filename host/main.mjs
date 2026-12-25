@@ -7,12 +7,16 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { runAction, scanActions, staticView } from "./actions.mjs";
-import { ICON_NAMES, renderSvg, svgToMiniBmp } from "./render.mjs";
+import { ICON_NAMES, renderScreenSvg, renderSvg, svgToMiniBmp, svgToPng } from "./render.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_DIR = process.env.MINIDECK_HOME ?? path.join(os.homedir(), ".minideck");
 const CONFIG_PATH = path.join(DATA_DIR, "config.json");
-const KEY_COUNT = 6;
+const MODELS = {
+  mini: { id: "mini", name: "Stream Deck Mini", keys: 6, cols: 3, screen: false, touch: 0 },
+  neo: { id: "neo", name: "Stream Deck Neo", keys: 8, cols: 4, keyPixels: 96, screen: true, touch: 2 },
+};
+const MAX_KEYS = Math.max(...Object.values(MODELS).map((m) => m.keys));
 const HOLD_MS = 600;
 
 const log = (msg) => process.stderr.write(`[${new Date().toISOString()}] ${msg}\n`);
@@ -22,6 +26,7 @@ const log = (msg) => process.stderr.write(`[${new Date().toISOString()}] ${msg}\
 const DEFAULT_CONFIG = {
   port: 7357,
   brightness: 80,
+  model: "mini", // last connected deck: keeps the UI layout while unplugged
   actionsDir: path.join(ROOT, "actions"),
   pages: [{ keys: {} }],
 };
@@ -41,13 +46,14 @@ function normalizeConfig(c) {
     const keys = {};
     for (const [k, b] of Object.entries(p?.keys ?? {})) {
       const i = Number(k);
-      if (Number.isInteger(i) && i >= 0 && i < KEY_COUNT && b && typeof b.action === "string") {
+      if (Number.isInteger(i) && i >= 0 && i < MAX_KEYS && b && typeof b.action === "string") {
         keys[i] = { action: b.action, params: typeof b.params === "object" && b.params ? b.params : {} };
       }
     }
     return { name: typeof p?.name === "string" ? p.name : "", keys };
   });
   c.brightness = Math.max(0, Math.min(100, Number(c.brightness) || 0));
+  if (!Object.hasOwn(MODELS, c.model)) c.model = DEFAULT_CONFIG.model;
   return c;
 }
 
@@ -62,6 +68,7 @@ let config = loadConfig();
 if (!existsSync(CONFIG_PATH)) saveConfig();
 let actions = scanActions(config.actionsDir);
 let page = 0;
+let device = MODELS[config.model];
 
 // ---------- device link ----------
 
@@ -77,7 +84,10 @@ if (!process.stdin.isTTY && !process.env.MINIDECK_STANDALONE) {
       connected = true;
       log(`device connected: ${msg.product} ${msg.serial}`);
       toDevice({ type: "brightness", percent: config.brightness });
-      for (let i = 0; i < KEY_COUNT; i++) pushImage(i);
+      setModel(msg.model);
+      for (let i = 0; i < device.keys; i++) pushImage(i);
+      pushScreen();
+      pushTouchColors();
       notify();
     } else if (msg.type === "disconnected") {
       connected = false;
@@ -85,6 +95,8 @@ if (!process.stdin.isTTY && !process.env.MINIDECK_STANDALONE) {
       notify();
     } else if (msg.type === "key") {
       onKey(msg.key, msg.pressed);
+    } else if (msg.type === "touch") {
+      onTouch(msg.index, msg.pressed);
     }
   });
   process.stdin.on("end", () => { log("supervisor gone, exiting"); process.exit(0); });
@@ -92,8 +104,8 @@ if (!process.stdin.isTTY && !process.env.MINIDECK_STANDALONE) {
 
 // ---------- keys ----------
 
-/** Runtime state of the 6 physical keys for the current page. */
-const keys = Array.from({ length: KEY_COUNT }, () => ({}));
+/** Runtime state of the physical keys for the current page. */
+const keys = Array.from({ length: MAX_KEYS }, () => ({}));
 
 function binding(i) {
   return config.pages[page]?.keys?.[i];
@@ -128,8 +140,20 @@ function mountKey(i) {
 }
 
 function mountPage() {
-  for (let i = 0; i < KEY_COUNT; i++) mountKey(i);
+  for (let i = 0; i < device.keys; i++) mountKey(i);
+  drawScreen();
+  pushTouchColors();
   notify();
+}
+
+function setModel(id) {
+  const next = MODELS[id] ?? MODELS.mini;
+  if (next === device) return;
+  for (let i = 0; i < MAX_KEYS; i++) unmountKey(i);
+  device = next;
+  config.model = next.id;
+  saveConfig();
+  mountPage();
 }
 
 function viewOf(i) {
@@ -142,7 +166,7 @@ function viewOf(i) {
   return { ...view, pressed: k.pressed, alert: k.alert };
 }
 
-const svgs = new Array(KEY_COUNT).fill("");
+const svgs = new Array(MAX_KEYS).fill("");
 
 function draw(i) {
   svgs[i] = renderSvg(viewOf(i), config.actionsDir);
@@ -153,7 +177,8 @@ function draw(i) {
 function pushImage(i, svg = svgs[i]) {
   if (!connected || !svg) return;
   try {
-    toDevice({ type: "image", key: i, bmp: svgToMiniBmp(svg).toString("base64") });
+    if (device.id === "neo") toDevice({ type: "image", key: i, png: svgToPng(svg, device.keyPixels).toString("base64") });
+    else toDevice({ type: "image", key: i, bmp: svgToMiniBmp(svg).toString("base64") });
   } catch (err) {
     log(`render key ${i} failed: ${err.message}`);
   }
@@ -168,7 +193,7 @@ const GLOW_PERIOD_MS = { slow: 2400, fast: 900 };
 setInterval(() => {
   if (!connected) return;
   const t = Date.now();
-  for (let i = 0; i < KEY_COUNT; i++) {
+  for (let i = 0; i < device.keys; i++) {
     const view = viewOf(i);
     if (!view.glow) continue;
     const period = GLOW_PERIOD_MS[view.glow] ?? 1500;
@@ -177,6 +202,53 @@ setInterval(() => {
     pushImage(i, renderSvg({ ...view, glowPhase }, config.actionsDir));
   }
 }, 1000 / GLOW_FPS);
+
+let screenSvg = "";
+
+function drawScreen() {
+  const now = new Date();
+  const svg = !device.screen ? "" : renderScreenSvg({
+    title: config.pages[page]?.name || `Page ${page + 1}`,
+    page,
+    pages: config.pages.length,
+    time: now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
+    date: now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }),
+  });
+  if (svg === screenSvg) return;
+  screenSvg = svg;
+  pushScreen();
+  notify();
+}
+
+function pushScreen() {
+  if (!connected || !screenSvg) return;
+  try {
+    toDevice({ type: "screen", png: svgToPng(screenSvg, 248).toString("base64") });
+  } catch (err) {
+    log(`render screen failed: ${err.message}`);
+  }
+}
+
+setInterval(drawScreen, 1000);
+
+const touchPressed = [false, false];
+
+function pushTouchColors() {
+  if (!connected) return;
+  for (let i = 0; i < device.touch; i++) {
+    const level = config.pages.length < 2 ? 0 : touchPressed[i] ? 255 : 60;
+    toDevice({ type: "touchColor", index: i, rgb: [level, level, level] });
+  }
+}
+
+function onTouch(i, pressed) {
+  touchPressed[i] = pressed;
+  if (pressed) {
+    log(`touch ${i}: ${i === 0 ? "previous" : "next"} page`);
+    gotoPage(i === 0 ? "prev" : "next");
+  }
+  pushTouchColors();
+}
 
 async function runEvent(i, event) {
   const k = keys[i];
@@ -294,7 +366,7 @@ function watchActions() {
 function rescan() {
   const before = actions;
   actions = scanActions(config.actionsDir);
-  for (let i = 0; i < KEY_COUNT; i++) {
+  for (let i = 0; i < device.keys; i++) {
     const id = binding(i)?.action;
     const a = id && before.get(id);
     const b = id && actions.get(id);
@@ -320,7 +392,9 @@ function snapshot() {
     connected,
     page,
     config,
-    keys: svgs,
+    device,
+    keys: svgs.slice(0, device.keys),
+    screen: screenSvg,
     icons: ICON_NAMES,
     actions: [...actions.values()].map((a) => ({
       id: a.id,
@@ -388,7 +462,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/press") {
       const body = await readBody(req);
       const i = Number(body.key);
-      if (!(i >= 0 && i < KEY_COUNT)) return send(res, 400, { error: "bad key" });
+      if (!(i >= 0 && i < device.keys)) return send(res, 400, { error: "bad key" });
       const event = ["hold", "down", "up"].includes(body.event) ? body.event : "press";
       await queueEvent(i, event);
       return send(res, 200, { ok: true });
@@ -415,7 +489,7 @@ const keepAlive = setInterval(() => {
 
 function shutdown() {
   clearInterval(keepAlive);
-  for (let i = 0; i < KEY_COUNT; i++) unmountKey(i);
+  for (let i = 0; i < MAX_KEYS; i++) unmountKey(i);
   process.exit(0);
 }
 process.on("SIGTERM", shutdown);
