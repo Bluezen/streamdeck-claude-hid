@@ -4,6 +4,7 @@
 
 // @icon mail
 // @interval 3
+// @attention
 
 // @param conversation:slack Conversation
 // @param label Key label (defaults to the conversation name)
@@ -38,12 +39,14 @@ if (!id) {
   const seenAt = reading && new Date(reading.readAt).toTimeString().slice(0, 5);
   if (!found) out({ text, footer: "no state", accent: "#7d8494" });
   else if (found.unread) {
+    const isUrgent = isDirect || found.mentions > 0;
     out({
+      attention: isStale ? undefined : { id: `${id}:${found.mentions}`, level: isUrgent ? "urgent" : "info", label: text, color: "#a040ff" },
       text,
       color: "#3b1d3f",
       accent: "#e0a3e8",
       footer: isStale ? `at ${seenAt}` : found.mentions > 0 ? `${found.mentions} new` : "new",
-      glow: !isStale && (isDirect || found.mentions > 0) ? "slow" : undefined,
+      glow: !isStale && isUrgent ? "slow" : undefined,
       glowColor: "#e0a3e8",
     });
   } else out({ text, footer: isStale ? `at ${seenAt}` : undefined, accent: "#7d8494", fg: "#b4bac8" });

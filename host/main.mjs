@@ -117,8 +117,8 @@ function binding(i) {
   return config.pages[page]?.keys?.[i];
 }
 
-function stateDir(i) {
-  return path.join(DATA_DIR, "state", `p${page + 1}-k${i}`);
+function stateDir(i, p = page) {
+  return path.join(DATA_DIR, "state", `p${p + 1}-k${i}`);
 }
 
 function unmountKey(i) {
@@ -146,6 +146,7 @@ function mountKey(i) {
 }
 
 function mountPage() {
+  acknowledgePage();
   for (let i = 0; i < device.keys; i++) mountKey(i);
   drawScreen();
   pushTouchColors();
@@ -213,7 +214,10 @@ let screenSvg = "";
 
 function drawScreen() {
   const now = new Date();
+  const { notice, dots } = signals();
   const svg = !device.screen ? "" : renderScreenSvg({
+    notice,
+    dots,
     title: config.pages[page]?.name || `Page ${page + 1}`,
     page,
     pages: config.pages.length,
@@ -238,14 +242,101 @@ function pushScreen() {
 setInterval(drawScreen, 1000);
 
 const touchPressed = [false, false];
+const touchSent = [];
 
-function pushTouchColors() {
+/** Grey at rest, steady color for news on another page, slow pulse when something there waits for you. */
+function pushTouchColors(force = true) {
   if (!connected) return;
+  const { sides } = signals();
+  const wave = Math.round(((Math.sin((2 * Math.PI * Date.now()) / 2400) + 1) / 2) * 16) / 16;
   for (let i = 0; i < device.touch; i++) {
     const level = config.pages.length < 2 ? 0 : touchPressed[i] ? 255 : 60;
-    toDevice({ type: "touchColor", index: i, rgb: [level, level, level] });
+    let rgb = [level, level, level];
+    if (sides[i] && !touchPressed[i]) {
+      const strength = sides[i].urgent ? 0.12 + 0.88 * wave : 0.3;
+      rgb = [1, 3, 5].map((at) => Math.round(parseInt(sides[i].color.slice(at, at + 2), 16) * strength));
+    }
+    if (!force && String(rgb) === touchSent[i]) continue;
+    touchSent[i] = String(rgb);
+    toDevice({ type: "touchColor", index: i, rgb });
   }
 }
+
+setInterval(() => pushTouchColors(false), 1000 / GLOW_FPS);
+
+/** What each key reports as worth a look: "<page>:<key>" -> { id, level, label, color }. */
+const attention = new Map();
+/** Reports already seen, because their page was displayed. */
+const acknowledged = new Set();
+const SWEEP_MS = 10_000;
+let sweeping = false;
+let configVersion = 0;
+
+function setAttention(p, i, report) {
+  const valid = report && typeof report === "object" && report.id;
+  if (!valid) attention.delete(`${p}:${i}`);
+  else {
+    const color = /^#[0-9a-f]{6}$/i.test(report.color) ? report.color : "#ffffff";
+    attention.set(`${p}:${i}`, { page: p, id: String(report.id), urgent: report.level === "urgent", label: String(report.label ?? ""), color });
+    if (p === page) acknowledged.add(String(report.id));
+  }
+}
+
+function acknowledgePage() {
+  for (const a of attention.values()) if (a.page === page) acknowledged.add(a.id);
+}
+
+/** Sums up the other pages: a color per touch key, on the shorter way to the page, and a notice for the screen. */
+function signals() {
+  const n = config.pages.length;
+  const found = [];
+  for (let p = 0; p < n; p++) {
+    const fresh = p === page ? [] : [...attention.values()].filter((a) => a.page === p && !acknowledged.has(a.id));
+    if (fresh.length === 0) continue;
+    const urgent = fresh.some((a) => a.urgent);
+    const top = fresh.filter((a) => a.urgent === urgent);
+    const forward = (p - page + n) % n;
+    found.push({ page: p, urgent, color: top[0].color, label: top[0].label, count: new Set(top.map((a) => a.id)).size,
+      side: n - forward < forward ? 0 : 1, distance: Math.min(forward, n - forward) });
+  }
+  found.sort((a, b) => Number(b.urgent) - Number(a.urgent) || a.distance - b.distance);
+  const [best] = found;
+  return {
+    sides: [0, 1].map((side) => found.find((f) => f.side === side)),
+    dots: Object.fromEntries(found.map((f) => [f.page, f.color])),
+    notice: best && {
+      text: `${config.pages[best.page].name || `Page ${best.page + 1}`}: ${best.label}${best.count > 1 ? ` +${best.count - 1}` : ""}`,
+      urgent: best.urgent,
+    },
+  };
+}
+
+/** Renders the keys of the pages that are not displayed, one at a time, only for what they report. */
+async function sweepPages() {
+  if (sweeping || (!connected && sseClients.size === 0)) return;
+  sweeping = true;
+  const version = configVersion;
+  try {
+    for (let p = 0; p < config.pages.length; p++) {
+      for (let i = 0; i < device.keys; i++) {
+        const b = config.pages[p]?.keys?.[i];
+        const meta = b && actions.get(b.action);
+        if (p === page || !meta?.attention) continue;
+        const result = await runAction(meta, { event: "render", key: i, page: p, params: b.params, stateDir: stateDir(i, p), timeoutMs: 8000, hidden: true });
+        if (version !== configVersion) return;
+        if (result.ok && p !== page) setAttention(p, i, result.output?.attention);
+      }
+    }
+    const current = new Set([...attention.values()].map((a) => a.id));
+    for (const id of acknowledged) if (!current.has(id)) acknowledged.delete(id);
+  } finally {
+    sweeping = false;
+    drawScreen();
+    notify();
+  }
+}
+
+setInterval(sweepPages, SWEEP_MS);
 
 function onTouch(i, pressed) {
   touchPressed[i] = pressed;
@@ -281,7 +372,8 @@ async function runEvent(i, event) {
 }
 
 function applyOutput(i, output) {
-  const { goto, brightness, ...view } = output;
+  const { goto, brightness, attention: report, ...view } = output;
+  setAttention(page, i, report);
   if (Object.keys(view).length > 0) {
     keys[i].dynamic = view;
     draw(i);
@@ -401,6 +493,7 @@ function snapshot() {
     device,
     keys: svgs.slice(0, device.keys),
     screen: screenSvg,
+    touch: signals().sides.map((s) => s && { color: s.color, urgent: s.urgent, page: s.page }),
     icons: ICON_NAMES,
     actions: [...actions.values()].map((a) => ({
       id: a.id,
@@ -494,6 +587,8 @@ const server = http.createServer(async (req, res) => {
       const next = normalizeConfig({ ...config, pages: body.pages ?? config.pages, brightness: body.brightness ?? config.brightness });
       const brightnessChanged = next.brightness !== config.brightness;
       config = next;
+      configVersion++;
+      attention.clear();
       saveConfig();
       if (Number.isInteger(body.page) && body.page >= 0) page = body.page;
       if (page >= config.pages.length) page = config.pages.length - 1;

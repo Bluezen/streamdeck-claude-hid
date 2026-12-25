@@ -48,6 +48,7 @@ export function parseMeta(id, text) {
       case "hold": meta.hold = value === "" || value === "true"; break;
       // Runs "down" when the key goes down and "up" when it comes back, instead of "press".
       case "updown": meta.updown = value === "" || value === "true"; break;
+      case "attention": meta.attention = value === "" || value === "true"; break;
       case "param": {
         // @param id[:type][=default] Label shown in the UI. Types: text (default), bool, app, slack.
         const pm = /^([A-Za-z_]\w*)(?::(text|bool|app|slack))?(?:=(\S*))?\s*(.*)$/.exec(value);
@@ -111,7 +112,7 @@ export function parseOutput(stdout) {
 
 /**
  * Runs one script event. Resolves with { ok, output, stderr, code }.
- * ctx: { event, key, page, params, stateDir, timeoutMs }
+ * ctx: { event, key, page, params, stateDir, timeoutMs, hidden }
  */
 export function runAction(meta, ctx) {
   const ext = path.extname(meta.file).toLowerCase();
@@ -130,6 +131,7 @@ export function runAction(meta, ctx) {
     MINIDECK_PAGE: String(ctx.page + 1),
     MINIDECK_STATE_DIR: ctx.stateDir,
     MINIDECK_ACTIONS_DIR: path.dirname(meta.file),
+    MINIDECK_HIDDEN: ctx.hidden ? "1" : "",
   };
   for (const p of meta.params) {
     const v = ctx.params?.[p.id];

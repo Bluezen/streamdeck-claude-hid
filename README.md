@@ -15,7 +15,7 @@ Drives an Elgato Stream Deck Mini or Neo without the Stream Deck app. Every key 
 
 Config lives in `~/.minideck/config.json`, logs in `~/Library/Logs/minideck.log`.
 
-On the Neo, the info screen shows the page name and the time, and the two touch keys go to the previous and next page.
+On the Neo, the info screen shows the page name and the time, and the two touch keys go to the previous and next page. When another page has something for you, the touch key leading there takes its color, pulses if it is urgent, and the screen says what it is.
 
 ## Setup
 

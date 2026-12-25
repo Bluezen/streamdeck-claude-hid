@@ -72,6 +72,10 @@
   .strip .screen svg { display: block; }
   .touch { width: 56px; height: 34px; border-radius: 10px; border: 1px solid #30343e; background: #23262e; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; }
   .touch:hover:not(:disabled) { border-color: #4a5060; color: var(--text); }
+  .touch.signal { color: #fff; border-color: var(--signal); background: color-mix(in srgb, var(--signal) 45%, #23262e); }
+  .touch.urgent { animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { background: var(--signal); } }
+  @media (prefers-reduced-motion: reduce) { .touch.urgent { animation: none; background: var(--signal); } }
   .touch:disabled { opacity: .35; cursor: default; }
   .key.selected { border-color: var(--accent); }
   .key.drop { border-color: var(--accent); transform: scale(1.04); }
@@ -307,6 +311,13 @@ function renderStrip() {
   const touch = (label, glyph, step) => {
     const b = document.createElement("button");
     b.className = "touch"; b.textContent = glyph; b.disabled = n < 2;
+    const signal = state.touch?.[step < 0 ? 0 : 1];
+    if (signal) {
+      label += `, ${state.config.pages[signal.page]?.name || `page ${signal.page + 1}`} ${signal.urgent ? "needs you" : "has news"}`;
+      b.classList.add("signal"); b.classList.toggle("urgent", signal.urgent);
+      b.style.setProperty("--signal", signal.color);
+      b.style.animationDelay = `-${Date.now() % 2400}ms`;
+    }
     b.setAttribute("aria-label", label); b.title = label;
     b.onclick = () => { selected = null; api("POST", "/api/page", { page: (state.page + step + n) % n }); };
     return b;

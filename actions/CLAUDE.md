@@ -22,6 +22,7 @@ Metadata lives in comment lines (`#`, `//`, `--` or `;`) in the first 60 lines:
 | `@interval 5` | Run `render` every 5 seconds. `@interval once`: render only when the key appears. Omitted: never render, the header alone draws the key |
 | `@hold` | A press longer than 0.6s runs `hold` instead of `press` |
 | `@updown` | Runs `down` when the key goes down and `up` when it is released, instead of `press` (push to talk). `up` always waits for `down` to finish |
+| `@attention` | The key may report `attention` (see Output): it is then also rendered every 10 seconds while its page is not displayed |
 | `@param id=default Label` | A per-key text setting shown in the UI, passed as `MINIDECK_PARAM_<ID>` (id uppercased) |
 | `@param id:bool=true Label` | A per-key checkbox, passed as `true` or `false` |
 | `@param id:app=Safari Label` | A per-key application, picked from the installed ones. Passed as the path of its `.app`, or as a name when typed or left to the default |
@@ -36,6 +37,7 @@ The script is run as `<script> <event>` with event `press`, `hold`, `down`, `up`
 Environment:
 
 - `MINIDECK_EVENT`, `MINIDECK_KEY` (0-5 on the Mini, 0-7 on the Neo, left to right, top to bottom), `MINIDECK_PAGE` (1-based)
+- `MINIDECK_HIDDEN`: `1` when the key's page is not displayed, empty otherwise
 - `MINIDECK_PARAM_<ID>` for each `@param` (default applied when empty)
 - `MINIDECK_STATE_DIR`: a private folder per page and key, for state between runs (toggles, counters)
 - `PATH` includes Homebrew and `~/.local/bin`
@@ -57,6 +59,7 @@ For `render` (and also `press`/`hold`, to update the key at once):
   - `progress`: 0-100 bar above the bottom text; `marker`: 0-100 tick on that bar
   - `dim`: true to darken the key
   - `glow`: pulsing outline on the device, `true` (1.5s pulse), `"slow"` (2.4s) or `"fast"` (0.9s); `glowColor`: default `#ffffff`. The config UI shows it still
+  - `attention`: `{ id, level, label, color }`, something worth a look. While its page is not displayed, the Neo lights the touch key leading there in `color` (`#rrggbb`) and shows `label` on its screen; `level` `"urgent"` makes it pulse, `"info"` stays steady. Displaying the page acknowledges the `id`; a new `id` signals again. Leave it out when there is nothing
   - `goto`: `"next"`, `"prev"` or a page number (1-based) to switch page
   - `brightness`: 0-100
 - Raw SVG starting with `<svg` (drawn as is, scaled to 80x80)

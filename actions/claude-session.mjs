@@ -12,6 +12,7 @@
 // @param stop_on_hold:bool=true Long-press stops the thread and hides it from the deck until it is used again (the key then moves to the next one)
 // @param allow:bool=true Second press answers "Allow once" to a permission prompt (needs Accessibility for mini-hid)
 // @hold
+// @attention
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -270,7 +271,8 @@ try {
 }
 
 const armed = readJson(ARMED_FILE).cliSessionId;
-if (event === "render" && canAllow(session)) writeJson(ARMED_FILE, { cliSessionId: session.cliSessionId });
+// A key on a page that is not displayed never arms: nobody has seen its "OK ?".
+if (event === "render" && !process.env.MINIDECK_HIDDEN && canAllow(session)) writeJson(ARMED_FILE, { cliSessionId: session.cliSessionId });
 else rmSync(ARMED_FILE, { force: true });
 
 if (event === "render") {
@@ -291,6 +293,15 @@ if (event === "render") {
     if (session.status === "busy") view.glow = "slow";
     else if (session.status === "waiting") view.glow = "fast";
     else if (session.unseen) view.glow = true;
+    const isWaiting = session.status === "waiting" && !session.inFront;
+    if (isWaiting || session.unseen) {
+      view.attention = {
+        id: isWaiting ? `${session.cliSessionId}:waiting` : `${session.cliSessionId}:${session.lastTurnEdgeAt}`,
+        level: isWaiting ? "urgent" : "info",
+        label: session.name || projectName,
+        color: "#ff7a1a",
+      };
+    }
     console.log(JSON.stringify(view));
   }
 } else if (event === "hold" && process.env.MINIDECK_PARAM_STOP_ON_HOLD !== "false") {

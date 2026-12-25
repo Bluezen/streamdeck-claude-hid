@@ -221,14 +221,25 @@ export function svgToPng(svg, width) {
   return cached(`png${width}:${svg}`, () => rasterize(svg, width).asPng());
 }
 
-/** The Neo's 248x58 info screen. */
-export function renderScreenSvg({ title, page, pages, time, date }) {
+function fitWidth(text, fontSize, maxWidth) {
+  let s = String(text);
+  if (textWidth(s, fontSize) <= maxWidth) return s;
+  while (s.length > 1 && textWidth(s + "…", fontSize) > maxWidth) s = s.slice(0, -1);
+  return s.trimEnd() + "…";
+}
+
+/** The Neo's 248x58 info screen. A notice { text, color, urgent } takes the place of the date; dots[page] colors a page dot. */
+export function renderScreenSvg({ title, page, pages, time, date, notice, dots = {} }) {
   let position = "";
   if (pages > 12) position = `<text x="10" y="47" font-size="12" fill="#8b91a0">${page + 1} / ${pages}</text>`;
   else if (pages > 1) {
-    for (let i = 0; i < pages; i++) position += `<circle cx="${13 + i * 11}" cy="43" r="3" fill="#f2f4f7" fill-opacity="${i === page ? 1 : 0.3}"/>`;
+    for (let i = 0; i < pages; i++) position += `<circle cx="${13 + i * 11}" cy="43" r="${dots[i] ? 4 : 3}" fill="${dots[i] ?? "#f2f4f7"}" fill-opacity="${i === page || dots[i] ? 1 : 0.3}"/>`;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="248" height="58" viewBox="0 0 248 58" font-family="Helvetica Neue, Helvetica, Arial, sans-serif"><rect width="248" height="58" fill="#000"/><text x="10" y="${pages < 2 ? 35 : 27}" font-size="18" font-weight="700" fill="#f2f4f7">${escapeXml(fit(title, 13))}</text>${position}<text x="238" y="30" text-anchor="end" font-size="24" font-weight="700" fill="#f2f4f7">${escapeXml(time)}</text><text x="238" y="48" text-anchor="end" font-size="12" fill="#8b91a0">${escapeXml(date)}</text></svg>`;
+  const left = pages > 12 ? 60 : 16 + pages * 11;
+  const second = notice
+    ? `<text x="238" y="50" text-anchor="end" font-size="12.5" font-weight="700" fill="${notice.urgent ? "#ffffff" : "#b4bac8"}">${escapeXml(fitWidth(notice.text, 12.5, 238 - left))}</text>`
+    : `<text x="238" y="48" text-anchor="end" font-size="12" fill="#8b91a0">${escapeXml(date)}</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="248" height="58" viewBox="0 0 248 58" font-family="Helvetica Neue, Helvetica, Arial, sans-serif"><rect width="248" height="58" fill="#000"/><text x="10" y="${pages < 2 ? 35 : 27}" font-size="18" font-weight="700" fill="#f2f4f7">${escapeXml(fit(title, 13))}</text>${position}<text x="238" y="30" text-anchor="end" font-size="24" font-weight="700" fill="#f2f4f7">${escapeXml(time)}</text>${second}</svg>`;
 }
 
 /** SVG to the Mini's key format: 80x80 BGR BMP, rotated 90 degrees and flipped. */
