@@ -9,6 +9,7 @@ Drives an Elgato Stream Deck Mini or Neo without the Stream Deck app. Every key 
 - `native/app-info.swift`: lists the installed applications and exports their icons.
 - `host/`: Node host. Runs scripts, draws keys, serves the config UI on http://127.0.0.1:7357.
 - `ui/index.html`: the config UI (pages, drag and drop, per-key parameters, test press).
+- `mod/minideck-usage/`: Claude Code mod that writes the plan usage to a local file, for the Claude quota key.
 - `actions/`: the action scripts. `actions/CLAUDE.md` describes the script contract.
 
 Config lives in `~/.minideck/config.json`, logs in `~/Library/Logs/minideck.log`.
@@ -22,6 +23,12 @@ On the Neo, the info screen shows the page name and the time, and the two touch 
 ./install.sh restart    # after changing the host
 ./install.sh build      # after changing native/ (then restart)
 ./install.sh uninstall
+```
+
+The Claude quota key shows "no data" until the mod is linked into your personal skills folder. New Claude Code sessions then load it, and the figure moves after each reply:
+
+```bash
+ln -s "$PWD/mod/minideck-usage" ~/.claude/skills/minideck-usage
 ```
 
 The Stream Deck app must not run: it takes the device exclusively.

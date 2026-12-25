@@ -4,7 +4,7 @@
 // @icon claude
 // @interval 30
 // @param kind=five_hour Limit: five_hour or seven_day
-// Reads the readings the deck-bridge mod writes to ~/.code-command-center/usage.
+// Reads what the mod in mod/minideck-usage writes to ~/.code-command-center/usage.
 import { readdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
