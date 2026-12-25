@@ -107,7 +107,9 @@ func conversation(_ row: AXUIElement) -> Conversation? {
         }
         stack += children(element)
     }
-    let name = title.trimmingCharacters(in: .whitespaces)
+    // A private channel's title ends with "(private, is a member, 6 members)".
+    let details = try! Regex(#" \([^()]*, [^()]*\)$"#)
+    let name = (id.hasPrefix("D") ? title : title.replacing(details, with: "")).trimmingCharacters(in: .whitespaces)
     return Conversation(id: id, name: name, unread: unread || mentions > 0, mentions: mentions)
 }
 
