@@ -1,6 +1,6 @@
 #!/bin/bash
 # MiniDeck setup.
-#   ./install.sh build      compile and sign mini-hid, compile claude-allow and app-info
+#   ./install.sh build      compile and sign mini-hid, compile the helpers
 #   ./install.sh install    build, install npm deps, register and start the login agent
 #   ./install.sh restart    restart the agent
 #   ./install.sh uninstall  stop and remove the agent (config and actions stay)
@@ -30,7 +30,8 @@ build() {
   fi
   swiftc -O "$ROOT/native/claude-allow.swift" -o "$ROOT/build/claude-allow"
   swiftc -O "$ROOT/native/app-info.swift" -o "$ROOT/build/app-info"
-  echo "built $BIN, claude-allow and app-info"
+  swiftc -O "$ROOT/native/slack-sidebar.swift" -o "$ROOT/build/slack-sidebar"
+  echo "built $BIN, claude-allow, app-info and slack-sidebar"
 }
 
 install_agent() {

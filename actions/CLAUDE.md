@@ -25,6 +25,7 @@ Metadata lives in comment lines (`#`, `//`, `--` or `;`) in the first 60 lines:
 | `@param id=default Label` | A per-key text setting shown in the UI, passed as `MINIDECK_PARAM_<ID>` (id uppercased) |
 | `@param id:bool=true Label` | A per-key checkbox, passed as `true` or `false` |
 | `@param id:app=Safari Label` | A per-key application, picked from the installed ones. Passed as the path of its `.app`, or as a name when typed or left to the default |
+| `@param id:slack Label` | A per-key Slack conversation, picked from the sidebar. Passed as `<team id>/<conversation id>` |
 
 Built-in icons: claude, folder, terminal, lock, next, prev, play, globe, bolt, app, mic, volume, sun, check, x, refresh, code, git, calendar, mail.
 

@@ -346,8 +346,36 @@ function appIcon(app) {
   return el;
 }
 
-/** A searchable list of the installed applications. */
-function appPicker(param, value) {
+let slack = null;
+
+/** What a picker lists. Items are { label, value, keywords, icon, where }. */
+const PICKERS = {
+  app: {
+    search: "Search applications",
+    failed: "Cannot list applications: run ./install.sh build. You can still type a name.",
+    canType: true,
+    load: loadApps,
+    items: () => (apps ?? []).map((a) => ({
+      label: a.name, value: a.path, keywords: `${a.name} ${fileName(a.path)}`,
+      icon: a, where: a.path.split("/").slice(0, -1).join("/"),
+    })),
+    current: (value) => { const app = findApp(value); return { label: app?.name ?? fileName(value), value: app?.path, icon: app }; },
+  },
+  slack: {
+    search: "Search conversations",
+    failed: "Cannot read the conversations.",
+    empty: "No conversations yet. Bring Slack to the screen for a few seconds, then open this list again.",
+    load: () => api("GET", "/api/slack").then((r) => { if (!r.ok) throw new Error(r.statusText); return r.json(); }).then((s) => { slack = s; }),
+    items: () => (slack?.conversations ?? []).map((c) => ({
+      label: (c.id.startsWith("D") ? "" : "#") + c.name, value: `${slack.team}/${c.id}`, keywords: c.name,
+    })),
+    current: (value) => PICKERS.slack.items().find((c) => c.value === value) ?? { label: value ? value.split("/")[1] : "Choose a conversation" },
+  },
+};
+
+/** A searchable list of applications or conversations. */
+function picker(param, value) {
+  const source = PICKERS[param.type];
   const root = document.createElement("div");
   root.className = "picker";
   const button = document.createElement("button");
@@ -357,8 +385,8 @@ function appPicker(param, value) {
   const menu = document.createElement("div");
   menu.className = "picker-menu"; menu.hidden = true;
   const search = document.createElement("input");
-  search.placeholder = "Search applications";
-  search.setAttribute("aria-label", "Search applications");
+  search.placeholder = source.search;
+  search.setAttribute("aria-label", source.search);
   const options = document.createElement("div");
   options.className = "picker-list"; options.setAttribute("role", "listbox");
   menu.append(search, options);
@@ -369,10 +397,10 @@ function appPicker(param, value) {
   let note = "";
 
   const showValue = () => {
-    const app = findApp(value);
+    const item = source.current(value);
     const text = document.createElement("span");
-    text.textContent = app?.name ?? fileName(value);
-    button.replaceChildren(appIcon(app), text);
+    text.textContent = item.label;
+    button.replaceChildren(...(param.type === "app" ? [appIcon(item.icon)] : []), text);
   };
   const choose = (choice) => {
     if (!choice) return;
@@ -390,13 +418,12 @@ function appPicker(param, value) {
   const showOptions = () => {
     const typed = search.value.trim();
     const q = searchable(typed);
-    const starts = (a) => (searchable(a.name).startsWith(q) ? 0 : 1);
-    matches = (apps ?? [])
-      .filter((a) => searchable(`${a.name} ${fileName(a.path)}`).includes(q))
-      .sort((a, b) => starts(a) - starts(b))
-      .map((a) => ({ app: a, label: a.name, value: a.path }));
-    if (typed && matches.length === 0) matches = [{ label: `Use "${typed}"`, value: typed }];
-    active = Math.max(0, typed ? 0 : matches.findIndex((m) => m.app && m.app === findApp(value)));
+    const starts = (m) => (searchable(m.keywords).startsWith(q) ? 0 : 1);
+    matches = source.items()
+      .filter((m) => searchable(m.keywords).includes(q))
+      .sort((a, b) => starts(a) - starts(b));
+    if (source.canType && typed && matches.length === 0) matches = [{ label: `Use "${typed}"`, value: typed }];
+    active = Math.max(0, typed ? 0 : matches.findIndex((m) => m.value === source.current(value).value));
     options.replaceChildren();
     if (note) {
       const p = document.createElement("div");
@@ -408,10 +435,11 @@ function appPicker(param, value) {
       el.className = "picker-option"; el.setAttribute("role", "option");
       const text = document.createElement("span");
       text.textContent = m.label;
-      el.append(appIcon(m.app), text);
-      if (m.app && matches.some((o) => o !== m && o.label === m.label)) {
+      if (param.type === "app") el.append(appIcon(m.icon));
+      el.append(text);
+      if (m.where && matches.some((o) => o !== m && o.label === m.label)) {
         const where = document.createElement("span");
-        where.className = "where"; where.textContent = m.app.path.split("/").slice(0, -1).join("/");
+        where.className = "where"; where.textContent = m.where;
         el.append(where);
       }
       el.onmousemove = () => { if (active !== i) { active = i; highlight(false); } };
@@ -425,11 +453,11 @@ function appPicker(param, value) {
     button.setAttribute("aria-expanded", String(open));
     if (!open) return;
     search.value = "";
-    note = apps ? "" : "Loading applications…";
+    note = source.items().length ? "" : "Loading…";
     showOptions();
     search.focus();
-    loadApps()
-      .then(() => { note = ""; }, () => { note = "Cannot list applications: run ./install.sh build. You can still type a name."; })
+    source.load()
+      .then(() => { note = source.items().length ? "" : source.empty ?? ""; }, () => { note = source.failed; })
       .then(() => { if (root.isConnected) { showValue(); showOptions(); } });
   };
 
@@ -450,7 +478,7 @@ function appPicker(param, value) {
   root.addEventListener("focusout", (e) => { if (!root.contains(e.relatedTarget) && document.hasFocus()) toggle(false); });
 
   showValue();
-  if (!apps) loadApps().then(() => { if (root.isConnected) showValue(); }, () => {});
+  if (!source.items().length) source.load().then(() => { if (root.isConnected) showValue(); }, () => {});
   return root;
 }
 
@@ -505,8 +533,8 @@ function renderInspector() {
       f.className = "field";
       const label = document.createElement("label");
       label.textContent = param.label;
-      if (param.type === "app") {
-        f.append(label, appPicker(param, b.params?.[param.id] || param.default));
+      if (PICKERS[param.type]) {
+        f.append(label, picker(param, b.params?.[param.id] || param.default));
         box.append(f);
         continue;
       }

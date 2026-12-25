@@ -1,6 +1,6 @@
 // MiniDeck host: maps keys to action scripts, draws keys, serves the config UI.
 // Talks to mini-hid over stdin (device events) and stdout (images). Logs go to stderr.
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -15,6 +15,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_DIR = process.env.MINIDECK_HOME ?? path.join(os.homedir(), ".minideck");
 const CONFIG_PATH = path.join(DATA_DIR, "config.json");
 const ICONS_DIR = path.join(DATA_DIR, "icons");
+const SLACK_FILE = path.join(DATA_DIR, "slack.json");
+const SLACK_SIDEBAR = path.join(ROOT, "build/slack-sidebar");
 const APP_INFO = path.join(ROOT, "build/app-info");
 const MODELS = {
   mini: { id: "mini", name: "Stream Deck Mini", keys: 6, cols: 3, screen: false, touch: 0 },
@@ -413,6 +415,26 @@ function snapshot() {
   };
 }
 
+let slackReader;
+let slackRetryAt = 0;
+
+function needsSlack() {
+  return config.pages.some((p) => Object.values(p.keys).some((b) => actions.get(b.action)?.params.some((q) => q.type === "slack")));
+}
+
+/** Runs the sidebar reader while a key needs it. It is long-lived because it keeps hold of Slack's window. */
+function superviseSlack() {
+  if (!needsSlack()) return slackReader?.kill();
+  if (slackReader || Date.now() < slackRetryAt) return;
+  slackRetryAt = Date.now() + 30_000;
+  const args = process.env.MINIDECK_DEBUG ? [SLACK_FILE, "--debug"] : [SLACK_FILE];
+  slackReader = spawn(SLACK_SIDEBAR, args, { stdio: ["pipe", "ignore", "inherit"] });
+  slackReader.on("error", (err) => { log(`slack-sidebar: ${err.message}`); slackReader = undefined; });
+  slackReader.on("exit", () => { slackReader = undefined; });
+}
+
+setInterval(superviseSlack, 2000);
+
 let appsRequest;
 
 /** Installed applications, for the UI's picker. The first call exports every icon and takes a few seconds. */
@@ -450,6 +472,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/api/state") return send(res, 200, snapshot());
     if (req.method === "GET" && url.pathname === "/api/apps") return send(res, 200, await listApps());
+    if (req.method === "GET" && url.pathname === "/api/slack") {
+      return send(res, 200, existsSync(SLACK_FILE) ? JSON.parse(readFileSync(SLACK_FILE, "utf8")) : { conversations: [] });
+    }
     const icon = /^\/api\/app-icons\/([0-9a-f]+\.png)$/.exec(url.pathname);
     if (req.method === "GET" && icon) {
       const file = path.join(ICONS_DIR, icon[1]);
