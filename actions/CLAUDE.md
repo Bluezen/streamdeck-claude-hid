@@ -24,6 +24,7 @@ Metadata lives in comment lines (`#`, `//`, `--` or `;`) in the first 60 lines:
 | `@updown` | Runs `down` when the key goes down and `up` when it is released, instead of `press` (push to talk). `up` always waits for `down` to finish |
 | `@param id=default Label` | A per-key text setting shown in the UI, passed as `MINIDECK_PARAM_<ID>` (id uppercased) |
 | `@param id:bool=true Label` | A per-key checkbox, passed as `true` or `false` |
+| `@param id:app=Safari Label` | A per-key application, picked from the installed ones. Passed as the path of its `.app`, or as a name when typed or left to the default |
 
 Built-in icons: claude, folder, terminal, lock, next, prev, play, globe, bolt, app, mic, volume, sun, check, x, refresh, code, git, calendar, mail.
 
@@ -46,6 +47,7 @@ For `render` (and also `press`/`hold`, to update the key at once):
 
 - A JSON object, all fields optional:
   - `icon`, `title`, `color`, `fg`, `accent`: as in the header. Output replaces the header look: only `color`, `fg` and `accent` from the header carry over when absent
+  - `iconSize`: size of `icon` on the 80x80 canvas, default 32 above a bottom text and 40 alone
   - `value`: big centered text that replaces the icon, like `42%` or `12:30`
   - `text`: small text wrapped on up to 3-4 lines (cut with "…"), replaces the icon and `value`, like a thread or song name
   - `bgIcon`: icon (same forms as `icon`) drawn large and faint behind everything, in the accent color; `bgOpacity`: 0-1, default 0.22

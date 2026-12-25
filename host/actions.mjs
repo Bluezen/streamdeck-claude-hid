@@ -49,8 +49,8 @@ export function parseMeta(id, text) {
       // Runs "down" when the key goes down and "up" when it comes back, instead of "press".
       case "updown": meta.updown = value === "" || value === "true"; break;
       case "param": {
-        // @param id[:type][=default] Label shown in the UI. Types: text (default), bool.
-        const pm = /^([A-Za-z_]\w*)(?::(text|bool))?(?:=(\S*))?\s*(.*)$/.exec(value);
+        // @param id[:type][=default] Label shown in the UI. Types: text (default), bool, app.
+        const pm = /^([A-Za-z_]\w*)(?::(text|bool|app))?(?:=(\S*))?\s*(.*)$/.exec(value);
         if (pm) {
           const type = pm[2] ?? "text";
           let def = pm[3] ?? "";

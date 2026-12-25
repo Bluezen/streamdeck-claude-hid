@@ -90,6 +90,26 @@
     border-radius: 8px; padding: 8px 10px; font: inherit;
   }
   .field input:focus { outline: none; border-color: var(--accent); }
+  .picker { position: relative; }
+  .picker-btn {
+    width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer;
+    background: var(--bg); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 6px 10px; font: inherit; min-height: 40px;
+  }
+  .picker-btn:hover { border-color: var(--muted); }
+  .picker-btn:focus-visible { outline: none; border-color: var(--accent); }
+  .picker-btn::after { content: "▾"; color: var(--muted); margin-left: auto; }
+  .picker img, .picker .noicon { width: 26px; height: 26px; flex: none; }
+  .picker-menu {
+    margin-top: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+    padding: 8px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .picker-menu[hidden] { display: none; }
+  .picker-list { max-height: 260px; overflow: auto; }
+  .picker-option { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 7px; cursor: pointer; }
+  .picker-option.active { background: var(--panel-2); }
+  .picker-option .where { color: var(--muted); font-size: 11.5px; margin-left: auto; }
+  .picker-note { color: var(--muted); font-size: 12.5px; padding: 6px 8px; }
   .check { display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
   .check input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -292,6 +312,148 @@ function renderList() {
   }
 }
 
+function setParam(id, value) {
+  const ps = pages();
+  const kb = ps[state.page].keys[selected];
+  kb.params = { ...(kb.params ?? {}), [id]: value };
+  savePages(ps);
+}
+
+let apps = null;
+let appsLoading = null;
+
+function loadApps() {
+  appsLoading ??= api("GET", "/api/apps")
+    .then((r) => { if (!r.ok) throw new Error(r.statusText); return r.json(); })
+    .then((list) => { apps = list; })
+    .finally(() => { appsLoading = null; });
+  return appsLoading;
+}
+
+const fileName = (p) => p.split("/").pop().replace(/\.app$/, "");
+const searchable = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+function findApp(value) {
+  const v = value.toLowerCase();
+  return apps?.find((a) => a.path === value)
+    ?? apps?.find((a) => fileName(a.path).toLowerCase() === v || a.name.toLowerCase() === v);
+}
+
+function appIcon(app) {
+  const el = document.createElement(app?.icon ? "img" : "span");
+  if (app?.icon) { el.src = `/api/app-icons/${app.icon}`; el.alt = ""; el.loading = "lazy"; }
+  else el.className = "noicon";
+  return el;
+}
+
+/** A searchable list of the installed applications. */
+function appPicker(param, value) {
+  const root = document.createElement("div");
+  root.className = "picker";
+  const button = document.createElement("button");
+  button.type = "button"; button.className = "picker-btn";
+  button.setAttribute("aria-label", param.label);
+  button.setAttribute("aria-expanded", "false");
+  const menu = document.createElement("div");
+  menu.className = "picker-menu"; menu.hidden = true;
+  const search = document.createElement("input");
+  search.placeholder = "Search applications";
+  search.setAttribute("aria-label", "Search applications");
+  const options = document.createElement("div");
+  options.className = "picker-list"; options.setAttribute("role", "listbox");
+  menu.append(search, options);
+  root.append(button, menu);
+
+  let matches = [];
+  let active = 0;
+  let note = "";
+
+  const showValue = () => {
+    const app = findApp(value);
+    const text = document.createElement("span");
+    text.textContent = app?.name ?? fileName(value);
+    button.replaceChildren(appIcon(app), text);
+  };
+  const choose = (choice) => {
+    if (!choice) return;
+    setParam(param.id, choice);
+    inspectorFor = null;
+    renderInspector();
+  };
+  const highlight = (scroll) => {
+    [...options.querySelectorAll(".picker-option")].forEach((el, i) => {
+      el.classList.toggle("active", i === active);
+      el.setAttribute("aria-selected", String(i === active));
+      if (scroll && i === active) el.scrollIntoView({ block: "nearest" });
+    });
+  };
+  const showOptions = () => {
+    const typed = search.value.trim();
+    const q = searchable(typed);
+    const starts = (a) => (searchable(a.name).startsWith(q) ? 0 : 1);
+    matches = (apps ?? [])
+      .filter((a) => searchable(`${a.name} ${fileName(a.path)}`).includes(q))
+      .sort((a, b) => starts(a) - starts(b))
+      .map((a) => ({ app: a, label: a.name, value: a.path }));
+    if (typed && matches.length === 0) matches = [{ label: `Use "${typed}"`, value: typed }];
+    active = Math.max(0, typed ? 0 : matches.findIndex((m) => m.app && m.app === findApp(value)));
+    options.replaceChildren();
+    if (note) {
+      const p = document.createElement("div");
+      p.className = "picker-note"; p.textContent = note;
+      options.append(p);
+    }
+    matches.forEach((m, i) => {
+      const el = document.createElement("div");
+      el.className = "picker-option"; el.setAttribute("role", "option");
+      const text = document.createElement("span");
+      text.textContent = m.label;
+      el.append(appIcon(m.app), text);
+      if (m.app && matches.some((o) => o !== m && o.label === m.label)) {
+        const where = document.createElement("span");
+        where.className = "where"; where.textContent = m.app.path.split("/").slice(0, -1).join("/");
+        el.append(where);
+      }
+      el.onmousemove = () => { if (active !== i) { active = i; highlight(false); } };
+      el.onclick = () => choose(m.value);
+      options.append(el);
+    });
+    highlight(true);
+  };
+  const toggle = (open) => {
+    menu.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    search.value = "";
+    note = apps ? "" : "Loading applications…";
+    showOptions();
+    search.focus();
+    loadApps()
+      .then(() => { note = ""; }, () => { note = "Cannot list applications: run ./install.sh build. You can still type a name."; })
+      .then(() => { if (root.isConnected) { showValue(); showOptions(); } });
+  };
+
+  button.onclick = () => toggle(menu.hidden);
+  search.oninput = showOptions;
+  search.onkeydown = (e) => {
+    if (e.isComposing) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      active = Math.max(0, Math.min(matches.length - 1, active + (e.key === "ArrowDown" ? 1 : -1)));
+      highlight(true);
+    } else if (e.key === "Enter") choose(matches[active]?.value);
+    else if (e.key === "Escape") { toggle(false); button.focus(); }
+    else return;
+    e.preventDefault();
+  };
+  // Focus stays in the search field: the panel is redrawn on every host event once it leaves.
+  options.onmousedown = (e) => e.preventDefault();
+  root.addEventListener("focusout", (e) => { if (!root.contains(e.relatedTarget) && document.hasFocus()) toggle(false); });
+
+  showValue();
+  if (!apps) loadApps().then(() => { if (root.isConnected) showValue(); }, () => {});
+  return root;
+}
+
 function renderInspector() {
   const box = $("inspector");
   if (selected === null) { box.hidden = true; return; }
@@ -343,6 +505,11 @@ function renderInspector() {
       f.className = "field";
       const label = document.createElement("label");
       label.textContent = param.label;
+      if (param.type === "app") {
+        f.append(label, appPicker(param, b.params?.[param.id] || param.default));
+        box.append(f);
+        continue;
+      }
       const input = document.createElement("input");
       input.value = b.params?.[param.id] ?? "";
       input.placeholder = param.default || "";

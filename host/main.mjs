@@ -1,17 +1,21 @@
 // MiniDeck host: maps keys to action scripts, draws keys, serves the config UI.
 // Talks to mini-hid over stdin (device events) and stdout (images). Logs go to stderr.
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { runAction, scanActions, staticView } from "./actions.mjs";
 import { ICON_NAMES, renderScreenSvg, renderSvg, svgToMiniBmp, svgToPng } from "./render.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_DIR = process.env.MINIDECK_HOME ?? path.join(os.homedir(), ".minideck");
 const CONFIG_PATH = path.join(DATA_DIR, "config.json");
+const ICONS_DIR = path.join(DATA_DIR, "icons");
+const APP_INFO = path.join(ROOT, "build/app-info");
 const MODELS = {
   mini: { id: "mini", name: "Stream Deck Mini", keys: 6, cols: 3, screen: false, touch: 0 },
   neo: { id: "neo", name: "Stream Deck Neo", keys: 8, cols: 4, keyPixels: 96, screen: true, touch: 2 },
@@ -409,6 +413,16 @@ function snapshot() {
   };
 }
 
+let appsRequest;
+
+/** Installed applications, for the UI's picker. The first call exports every icon and takes a few seconds. */
+function listApps() {
+  appsRequest ??= promisify(execFile)(APP_INFO, ["list", ICONS_DIR], { timeout: 60_000, maxBuffer: 8e6 })
+    .then(({ stdout }) => JSON.parse(stdout).map((a) => ({ ...a, icon: a.icon && path.basename(a.icon) })))
+    .finally(() => { appsRequest = undefined; });
+  return appsRequest;
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let body = "";
@@ -435,6 +449,14 @@ const server = http.createServer(async (req, res) => {
       return res.end(readFileSync(path.join(ROOT, "ui/index.html")));
     }
     if (req.method === "GET" && url.pathname === "/api/state") return send(res, 200, snapshot());
+    if (req.method === "GET" && url.pathname === "/api/apps") return send(res, 200, await listApps());
+    const icon = /^\/api\/app-icons\/([0-9a-f]+\.png)$/.exec(url.pathname);
+    if (req.method === "GET" && icon) {
+      const file = path.join(ICONS_DIR, icon[1]);
+      if (!existsSync(file)) return send(res, 404, { error: "not found" });
+      res.writeHead(200, { "content-type": "image/png", "cache-control": "max-age=300" });
+      return res.end(readFileSync(file));
+    }
     if (req.method === "GET" && url.pathname === "/api/events") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
       res.write(`data: ${JSON.stringify(snapshot())}\n\n`);

@@ -105,7 +105,7 @@ function iconMarkup(icon, cx, cy, size, color, baseDir, weight = 1) {
 
 /**
  * Builds the key's SVG.
- * view fields (all optional): svg, color, fg, accent, icon, value, top, title, footer,
+ * view fields (all optional): svg, color, fg, accent, icon, iconSize, value, top, title, footer,
  * progress (0-100), marker (0-100), dim, alert, pressed.
  */
 export function renderSvg(view, baseDir) {
@@ -153,7 +153,8 @@ export function renderSvg(view, baseDir) {
       const fontSize = v.length <= 3 ? 30 : v.length <= 5 ? 24 : 17;
       parts.push(`<text x="40" y="${centerY}" dy="0.35em" text-anchor="middle" font-size="${fontSize}" font-weight="800" fill="${fg}">${escapeXml(v)}</text>`);
     } else if (view.icon) {
-      parts.push(iconMarkup(view.icon, 40, centerY, bottom ? 32 : 40, accent, baseDir));
+      const iconSize = typeof view.iconSize === "number" ? Math.max(8, Math.min(KEY_SIZE, view.iconSize)) : bottom ? 32 : 40;
+      parts.push(iconMarkup(view.icon, 40, centerY, iconSize, accent, baseDir));
     }
     if (hasProgress) {
       const pct = Math.max(0, Math.min(100, view.progress));
